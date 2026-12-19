@@ -810,7 +810,7 @@ function tick() {
     }
   }
   if (run.held && run.held === run.current && !run.released
-      && performance.now() > evPerf(run.held) + S.offset + Math.max(windowFor(run.held), 200)) {
+      && performance.now() > evPerf(run.held) + S.offset + lateFor(run.held)) {
     const ev = run.held; run.held = null;
     if (S.mysound) live.articulate(soundMidi(soundingWritten(ev.midi, comboOf(valves))), 0);
   }
@@ -820,14 +820,14 @@ function tick() {
   }
 
   // --- judging (play along)
-  while (run.carry.length && performance.now() >= run.carry[0].center + run.carry[0].W) {
+  while (run.carry.length && performance.now() >= run.carry[0].center + run.carry[0].L) {
     const c = run.carry.shift();
-    judge(c.ev, c.center, c.W, c.prevCenter);
+    judge(c.ev, c.center, c.W, c.prevCenter, c.L);
   }
   if (run.mode === 'play') {
     while (run.judgeIdx < run.segEvents.length) {
       const ev = run.segEvents[run.judgeIdx];
-      if (performance.now() < evPerf(ev) + S.offset + windowFor(ev)) break;
+      if (performance.now() < evPerf(ev) + S.offset + lateFor(ev)) break;
       judge(ev);
       run.judgeIdx++;
     }
@@ -881,9 +881,19 @@ function windowFor(ev) {
   return Math.max(w, 35);
 }
 
-function judge(ev, center = evPerf(ev) + S.offset, W = windowFor(ev), prevCenter) {
+/** How late a press may come and still count for this note (as "late"):
+ *  most of the way to the next note, so one slow finger is never also
+ *  blamed on the note after it. */
+function lateFor(ev) {
+  const W = windowFor(ev);
+  const next = run.segEvents[ev.si + 1];
+  const gap = next ? (next.t - ev.t) * 1000 : ev.durQ * run.secPerQ * 1000;
+  return Math.max(W, Math.min(gap * 0.8, 700));
+}
+
+function judge(ev, center = evPerf(ev) + S.offset, W = windowFor(ev), prevCenter, L = lateFor(ev)) {
   if (!ev.fing || ev.suspect) return; // out of range, or in a bar that needs checking
-  const lo = center - W, hi = center + W;
+  const lo = center - W, hi = center + L;
   // valve states during the window (the first one may have started before it)
   let k = history.length - 1;
   while (k > 0 && history[k].p > lo) k--;
@@ -937,7 +947,7 @@ function finishPass() {
     if (old.mode === 'play') {
       for (let i = old.judgeIdx; i < old.segEvents.length; i++) {
         const ev = old.segEvents[i], prev = old.segEvents[i - 1];
-        carry.push({ ev, center: evPerf(ev) + S.offset, W: windowFor(ev), prevCenter: prev ? evPerf(prev) + S.offset : null });
+        carry.push({ ev, center: evPerf(ev) + S.offset, W: windowFor(ev), L: lateFor(ev), prevCenter: prev ? evPerf(prev) + S.offset : null });
       }
     }
     const next = old.mode === 'play' ? old.startPerf + old.pausedMs + old.endT * 1000 : undefined;
