@@ -1,0 +1,14 @@
+# never publish: band code, copyrighted sheet music, big local tools
+band-code*.txt
+*.code
+*.pdf
+!test/ode.pdf
+*.mscz
+packs/plain/
+OVERNIGHT.md
+tools/Audiveris.app/
+tools/venv/
+__pycache__/
+*.pyc
+.DS_Store
+test/_tmp*

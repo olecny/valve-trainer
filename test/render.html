@@ -1,0 +1,4 @@
+<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:15mm} body{margin:0;background:#fff}</style>
+<script src="../vendor/opensheetmusicdisplay.min.js"></script></head><body><div id="o" style="width:180mm"></div>
+<script>const o=new opensheetmusicdisplay.OpenSheetMusicDisplay('o',{autoResize:false,backend:'svg',drawPartNames:false});
+fetch('ode.musicxml').then(r=>r.text()).then(x=>o.load(x)).then(()=>{o.zoom=1.0;o.render();document.title='done'});</script></body></html>

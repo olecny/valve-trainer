@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF reader parity</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; background: #fff; color: #111; }
+  label { display: block; margin: 8px 0; }
+  pre { white-space: pre-wrap; word-break: break-all; background: #f4f4f4; padding: 8px; font-size: 12px; }
+  .ok { color: #0a7a2f; font-weight: 600; } .bad { color: #b00020; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>PDF reader parity (js/vecread.js vs tools/vecread.py)</h1>
+<p>Pick a PDF and, optionally, the MusicXML that <code>tools/vecread.py</code> wrote for it.
+Or pass URLs: <code>?pdf=…&amp;ref=…</code></p>
+<label>PDF <input type="file" id="pdf" accept=".pdf"></label>
+<label>Python MusicXML (optional) <input type="file" id="ref" accept=".musicxml,.xml"></label>
+<button id="go">Run</button> <a id="dl" hidden download="js.musicxml">Download JS MusicXML</a>
+<pre id="out"></pre>
+<script type="module">
+import { readPdf } from '../js/vecread.js';
+
+const out = document.getElementById('out');
+const log = (s, cls) => { const span = document.createElement('span'); if (cls) span.className = cls; span.textContent = s + '\n'; out.append(span); };
+
+function measures(xml) {
+  const res = {};
+  for (const m of xml.matchAll(/<part id="([^"]+)">([\s\S]*?)<\/part>/g)) {
+    res[m[1]] = [...m[2].matchAll(/<measure number="\d+">[\s\S]*?<\/measure>/g)].map((x) => x[0]);
+  }
+  return res;
+}
+
+async function run(pdfBuf, refText, name) {
+  out.textContent = '';
+  const t0 = performance.now();
+  let res;
+  try {
+    res = await readPdf(pdfBuf, (p) => { document.title = `page ${p.page}/${p.pages}`; });
+  } catch (e) {
+    log(`error: ${e.code || ''} ${e.message}`, 'bad');
+    window.parityResult = { error: e.code || e.message };
+    return;
+  }
+  const ms = Math.round(performance.now() - t0);
+  document.title = 'PDF reader parity';
+  log(`${name}: ${ms} ms, title=${res.title}, tempo=${res.tempo}`);
+  log(JSON.stringify(res.parts));
+  const dl = document.getElementById('dl');
+  dl.href = URL.createObjectURL(new Blob([res.xml], { type: 'application/xml' }));
+  dl.hidden = false;
+  const summary = { name, ms, parts: res.parts, identical: null, diffs: {} };
+  if (refText) {
+    const a = measures(refText), b = measures(res.xml);
+    let ok = refText === res.xml;
+    for (const pid of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const pa = a[pid] || [], pb = b[pid] || [];
+      const diff = [];
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) if (pa[i] !== pb[i]) diff.push(i + 1);
+      summary.diffs[pid] = { py: pa.length, js: pb.length, differing: diff };
+      log(`${pid}: python ${pa.length} bars, js ${pb.length} bars, ${diff.length} differing ${diff.slice(0, 40).join(' ')}`, diff.length ? 'bad' : 'ok');
+      for (const n of diff.slice(0, 3)) log(`  bar ${n}\n  py: ${pa[n - 1] || ''}\n  js: ${pb[n - 1] || ''}`);
+    }
+    summary.identical = ok;
+    log(ok ? 'IDENTICAL (byte for byte)' : 'DIFFERENT', ok ? 'ok' : 'bad');
+  }
+  window.parityResult = summary;
+}
+
+document.getElementById('go').onclick = async () => {
+  const f = document.getElementById('pdf').files[0];
+  if (!f) return;
+  const r = document.getElementById('ref').files[0];
+  run(await f.arrayBuffer(), r ? await r.text() : null, f.name);
+};
+
+const q = new URLSearchParams(location.search);
+if (q.get('pdf')) {
+  const pdf = await (await fetch(q.get('pdf'))).arrayBuffer();
+  const ref = q.get('ref') ? await (await fetch(q.get('ref'))).text() : null;
+  run(pdf, ref, decodeURIComponent(q.get('pdf').split('/').pop()));
+}
+</script>
+</body>
+</html>

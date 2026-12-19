@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d1b18">
+<title>Valve trainer</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Valves">
+<meta name="description" content="Practise cornet and trumpet fingerings along with your sheet music.">
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/opensheetmusicdisplay.min.js"></script>
+</head>
+<body>
+
+<!-- ================= LIBRARY ================= -->
+<section id="library" class="screen">
+  <header class="top">
+    <h1>🎺 Valve trainer</h1>
+    <button id="btn-settings-lib" class="ghost">Keys &amp; settings</button>
+  </header>
+
+  <div class="howto" id="howto">
+    <div class="howto-step"><b>1</b><span>Pick a piece below, or add your own sheet music.</span></div>
+    <div class="howto-step"><b>2</b><span><span class="kbd-only">Hold <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> as valves 1 2 3</span><span class="touch-only">Use the three round buttons as valves 1 2 3</span>, and finger along as the music moves.</span></div>
+    <div class="howto-step"><b>3</b><span>Green = right, red = wrong. Slow the tempo down until it's all green, then speed up.</span></div>
+  </div>
+
+  <div class="cards">
+    <div class="card band" id="band-card">
+      <p class="card-title">Band music</p>
+      <div id="band-locked">
+        <p class="muted small">Trondheim Brass Band parts, checked against the sheet music. Enter the band code to unlock them.</p>
+        <form id="band-form" class="band-form">
+          <input id="band-code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Band code" aria-label="Band code">
+          <button class="btn primary" id="band-unlock">Unlock</button>
+        </form>
+        <p class="small" id="band-msg"></p>
+      </div>
+      <div id="band-open" hidden>
+        <p class="muted small" id="band-status"></p>
+      </div>
+    </div>
+    <div class="card" id="drop">
+      <p class="card-title">Add your own music</p>
+      <p class="muted small">MuseScore (.mscz), MusicXML (.musicxml, .mxl) or a PDF from notation software.</p>
+      <div class="card-actions">
+        <label class="btn primary">Choose file<input id="file" type="file" hidden accept=".mscz,.mscx,.musicxml,.mxl,.xml,.pdf,.png,.jpg,.jpeg"></label>
+        <button class="ghost" id="btn-sample">Try a sample</button>
+      </div>
+      <p class="muted small drop-hint">…or drop a file here</p>
+    </div>
+  </div>
+
+  <h2>Your music</h2>
+  <ul id="score-list" class="score-list"></ul>
+  <p id="empty" class="muted">No music yet: unlock the band music, try the sample, or add a file.</p>
+</section>
+
+<!-- ================= PRACTICE ================= -->
+<section id="practice" class="screen" hidden>
+  <header class="bar">
+    <button id="btn-back" class="ghost" title="Back to library">←<span class="wide-only"> Library</span></button>
+    <h1 id="p-title"></h1>
+    <button id="bad-chip" class="chip" hidden title="Bars where the notes don't add up to the time signature, usually a PDF reading mistake"></button>
+    <div class="grow"></div>
+    <button id="btn-edit" class="ghost" title="Fix wrong notes">✎<span class="wide-only"> Edit notes</span></button>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button id="btn-zoom-out" class="ghost icon" title="Smaller music" aria-label="Zoom out">−</button>
+      <span class="zoom-ico" aria-hidden="true">🔍</span>
+      <button id="btn-zoom-in" class="ghost icon" title="Bigger music" aria-label="Zoom in">+</button>
+    </div>
+    <button id="btn-settings" class="ghost icon" title="Keys &amp; settings" aria-label="Keys and settings">⚙</button>
+  </header>
+
+  <div class="controls">
+    <div class="group">
+      <span class="lbl" id="bpm-label">♩ =</span>
+      <button class="step" data-bpm="-1">−1</button>
+      <input id="bpm" type="number" min="20" max="320" step="1" value="90">
+      <button class="step" data-bpm="1">+1</button>
+      <button id="btn-tap" class="ghost small-btn" title="Tap a few times to set the tempo">Tap</button>
+    </div>
+    <button id="btn-more" class="ghost more-btn" aria-expanded="false">Options ▾</button>
+    <div class="group seg" id="mode">
+      <button data-mode="play" class="on" title="Notes keep moving at the tempo">Play along</button>
+      <button data-mode="wait" title="Music waits until you finger the note correctly">Wait for me</button>
+      <button data-mode="listen" title="Just listen to the melody">Listen</button>
+    </div>
+    <div class="more">
+    <div class="group bars">
+      <span class="lbl">Bars</span>
+      <input id="bar-from" type="number" min="1" value="1">
+      <span class="lbl">to</span>
+      <input id="bar-to" type="number" min="1" value="1">
+      <label class="chk"><input id="loop" type="checkbox"> Loop</label>
+      <select id="passages" title="Passages you have practised, with the last tempo you used"></select>
+    </div>
+    <div class="group toggles">
+      <label class="chk"><input id="t-metro" type="checkbox"> Metronome</label>
+      <label class="chk"><input id="t-guide" type="checkbox"> Melody guide</label>
+      <label class="chk"><input id="t-mysound" type="checkbox"> Hear my fingering</label>
+      <label class="chk"><input id="t-labels" type="checkbox"> Fingerings under notes</label>
+    </div>
+    </div>
+    <div id="bpm-hint" class="hint"></div>
+  </div>
+
+  <div id="score-wrap">
+    <div id="osmd"></div>
+    <div id="edit-osmd" hidden></div>
+  </div>
+
+  <footer class="edit-dock" id="edit-dock" hidden>
+    <div class="ed-info">
+      <div id="ed-bar" class="ed-strong"></div>
+      <div id="ed-status"></div>
+      <div id="ed-note" class="ed-note"></div>
+    </div>
+    <div class="ed-tools">
+      <div class="ed-row">
+        <span class="ed-lbl">Length</span>
+        <button data-len="whole" title="Whole note (1)">Whole <kbd>1</kbd></button>
+        <button data-len="half" title="Half note (2)">Half <kbd>2</kbd></button>
+        <button data-len="quarter" title="Quarter note (3)">Quarter <kbd>3</kbd></button>
+        <button data-len="eighth" title="Eighth note (4)">8th <kbd>4</kbd></button>
+        <button data-len="16th" title="16th note (5)">16th <kbd>5</kbd></button>
+        <button data-len="32nd" title="32nd note (6)">32nd <kbd>6</kbd></button>
+        <button id="ed-dot" title="Dotted (.)">Dot <kbd>.</kbd></button>
+      </div>
+      <div class="ed-row">
+        <span class="ed-lbl">Note</span>
+        <button id="ed-up" title="Up a semitone (↑, Shift+↑ = octave)">▲ <kbd>↑</kbd></button>
+        <button id="ed-down" title="Down a semitone (↓, Shift+↓ = octave)">▼ <kbd>↓</kbd></button>
+        <button id="ed-rest" title="Switch between note and rest (R)">Note ⇄ rest <kbd>R</kbd></button>
+        <button id="ed-add-note" title="Add a note after this one (N)">+ Note <kbd>N</kbd></button>
+        <button id="ed-add-rest" title="Add a rest after this one">+ Rest</button>
+        <button id="ed-delete" title="Delete (⌫)">Delete <kbd>⌫</kbd></button>
+        <button id="ed-delete-bar" title="Remove this whole bar (for bars the PDF reader made up)">Delete bar</button>
+      </div>
+      <div class="ed-row">
+        <span class="ed-lbl">Time</span>
+        <input id="ed-time-beats" type="number" min="1" max="32">
+        <span>/</span>
+        <select id="ed-time-type"><option>2</option><option>4</option><option>8</option><option>16</option></select>
+        <button id="ed-time-bar" title="Use this time signature for this bar only">This bar</button>
+        <button id="ed-time-on" title="Use this time signature from this bar on">From here on</button>
+      </div>
+    </div>
+    <div class="ed-nav">
+      <div class="ed-row">
+        <button id="ed-prev" title="Earlier bars">◀</button>
+        <span id="ed-range" class="ed-range"></span>
+        <button id="ed-next" title="Later bars">▶</button>
+      </div>
+      <button id="ed-next-bad" class="ed-warn"></button>
+      <div class="ed-row">
+        <button id="ed-hear" title="Play this bar (H)">Hear bar <kbd>H</kbd></button>
+        <button id="ed-undo" title="Undo (⌘Z)">Undo <kbd>⌘Z</kbd></button>
+        <button id="ed-done" class="primary">Done</button>
+      </div>
+    </div>
+  </footer>
+
+  <footer class="dock">
+    <div class="valves" id="valves">
+      <button type="button" class="valve" data-v="1" aria-label="Valve 1"><span class="num">1</span><span class="key"></span></button>
+      <button type="button" class="valve" data-v="2" aria-label="Valve 2"><span class="num">2</span><span class="key"></span></button>
+      <button type="button" class="valve" data-v="3" aria-label="Valve 3"><span class="num">3</span><span class="key"></span></button>
+    </div>
+    <div class="target" id="target">
+      <div class="t-note" id="t-note">–</div>
+      <div class="t-fing" id="t-fing"></div>
+    </div>
+    <div class="feedback">
+      <div id="fb" class="fb"></div>
+      <div class="stats"><span id="st-acc">–</span><span id="st-streak">Streak 0</span></div>
+    </div>
+    <div class="go">
+      <button id="btn-start" class="btn primary big">Start <kbd>Space</kbd></button>
+      <button id="btn-restart" class="ghost" title="Restart (R)" aria-label="Restart">↺ <kbd>R</kbd></button>
+    </div>
+  </footer>
+</section>
+
+<!-- ================= DIALOGS ================= -->
+<dialog id="dlg-import">
+  <form method="dialog" class="dlg">
+    <h2>Import music</h2>
+    <label>Title<input id="imp-title" required></label>
+    <label id="imp-part-row">Part<select id="imp-part"></select></label>
+    <fieldset>
+      <legend>How is it written?</legend>
+      <label class="radio"><input type="radio" name="pitch" value="written" checked> For B♭ trumpet / cornet (normal cornet part)</label>
+      <label class="radio"><input type="radio" name="pitch" value="concert"> Written for piano, flute or another C instrument (not a cornet part): move it up a whole tone</label>
+      <p class="muted small" id="imp-hint"></p>
+    </fieldset>
+    <div class="dlg-actions">
+      <button value="ok" class="btn primary default-last" id="imp-ok">Import</button>
+      <button value="cancel" class="ghost" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-busy">
+  <div class="dlg busy">
+    <p id="busy-text" class="busy-title">Working…</p>
+    <div class="pbar" id="busy-bar"><div class="pbar-fill" id="busy-fill"></div></div>
+    <div class="busy-row"><span id="busy-sub" class="muted small"></span><span id="busy-pct" class="muted small"></span></div>
+  </div>
+</dialog>
+
+<dialog id="dlg-results">
+  <form method="dialog" class="dlg">
+    <h2 id="r-head">Done!</h2>
+    <div class="r-big" id="r-acc"></div>
+    <ul class="r-list" id="r-list"></ul>
+    <div id="r-weak"></div>
+    <div class="dlg-actions">
+      <button value="close" class="ghost">Close</button>
+      <button value="weak" class="ghost" id="r-weak-btn">Practise weak bars</button>
+      <button value="again" class="btn primary">Again</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-settings">
+  <form method="dialog" class="dlg">
+    <h2>Keys &amp; settings</h2>
+    <h3>Valve keys</h3>
+    <p class="muted small">Click a button, then press the key you want. Some laptop keyboards can't register every three-key combination, so if a fingering never lands, try other keys.</p>
+    <div class="keys">
+      <button type="button" class="keybind" data-v="1"></button>
+      <button type="button" class="keybind" data-v="2"></button>
+      <button type="button" class="keybind" data-v="3"></button>
+    </div>
+    <h3>Playing</h3>
+    <label>Timing window
+      <select id="s-timing"><option value="strict">Strict</option><option value="normal">Normal</option><option value="lenient">Lenient</option></select>
+    </label>
+    <label>Count-in
+      <select id="s-countin"><option value="0">None</option><option value="1">1 bar</option><option value="2">2 bars</option></select>
+    </label>
+    <label class="chk"><input type="checkbox" id="s-alt"> Accept alternate fingerings (e.g. 3 instead of 1-2)</label>
+    <label class="chk"><input type="checkbox" id="s-showtarget"> Show the fingering for the next note</label>
+    <h3>Sound</h3>
+    <label>Sound pitch
+      <select id="s-pitch"><option value="written">Same note as on the sheet</option><option value="concert">Like a real B♭ cornet (a tone lower)</option></select>
+    </label>
+    <label>Volume<input type="range" id="s-vol" min="0" max="1" step="0.05"></label>
+    <label>Audio delay (ms): raise it for Bluetooth headphones
+      <input type="number" id="s-offset" min="0" max="500" step="10">
+    </label>
+    <div class="dlg-actions">
+      <button value="ok" class="btn primary">Done</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
