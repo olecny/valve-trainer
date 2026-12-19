@@ -509,7 +509,8 @@ class BarParser:
             down_opts = [by_x(downs + lo_rests), by_x(downs + bare + lo_rests), by_x(bare + lo_rests)]
             # the lower line takes the lower voice first; the upper line the upper voice
             voice_opts = down_opts + up_opts if self.prefer == "down" else up_opts + down_opts
-            options = ([] if self.prefer == "down" else [events]) + voice_opts + ([events] if self.prefer == "down" else [])
+            # a single melody whose stems point both ways adds up as it is: only split voices when it doesn't
+            options = [events] + voice_opts
             options = [o for o in options if o]
         # two-note tremolo (e.g. A–B♭ "shake"): strokes float between two stems without touching them;
         # the pair together lasts as long as one of the notes

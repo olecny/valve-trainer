@@ -810,7 +810,8 @@ class BarParser {
       const downOpts = [byX([...downs, ...loRests]), byX([...downs, ...bare, ...loRests]), byX([...bare, ...loRests])];
       // the lower line takes the lower voice first; the upper line the upper voice
       const voiceOpts = this.prefer === 'down' ? [...downOpts, ...upOpts] : [...upOpts, ...downOpts];
-      options = [...(this.prefer === 'down' ? [] : [events]), ...voiceOpts, ...(this.prefer === 'down' ? [events] : [])];
+      // a single melody whose stems point both ways adds up as it is: only split voices when it doesn't
+      options = [events, ...voiceOpts];
       options = options.filter((o) => o.length);
     }
     // two-note tremolo (e.g. A–B♭ "shake"): strokes float between two stems without touching them;
