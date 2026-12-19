@@ -1,0 +1,11 @@
+{
+ "packs": [
+  {
+   "pack": "bipolarity",
+   "title": "Bipolarity",
+   "file": "bipolarity.enc",
+   "version": 1,
+   "parts": 10
+  }
+ ]
+}

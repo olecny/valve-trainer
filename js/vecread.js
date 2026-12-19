@@ -582,7 +582,15 @@ class BarParser {
     // ---- key signature: accidentals right after the clef / barline, in the standard order
     // (flats B E A D G C F, sharps F C G D A E B), evenly spaced. Anything else is a note's own accidental.
     const firstHeadX = Math.min(...heads.map((h) => h.x), ...rests.map((r) => r.x), this.bar.x1);
-    const ksCands = sortBy(accs.filter((a) => a.x < firstHeadX), (a) => a.x);
+    // an accidental belongs to a note when it is that notehead's nearest accidental on the same line
+    const nearestAcc = new Set();
+    for (const h of heads) {
+      const near = accs.filter((a) => Math.abs(h.y - a.y) < 0.6 && h.x - a.x > 1.0 && h.x - a.x < 14);
+      if (near.length) nearestAcc.add(minBy(near, (a) => h.x - a.x));
+    }
+    const ownNote = (a) => nearestAcc.has(a);
+    const beforeFirst = sortBy(accs.filter((a) => a.x < firstHeadX), (a) => a.x);
+    const ksCands = beforeFirst.filter((a) => !ownNote(a));
     const bottom = this.state.clef === 'G' ? 30 : 18;
     const FLAT_DN = this.state.clef === 'G' ? [34, 37, 33, 36, 32, 35, 31] : [20, 23, 19, 22, 18, 21, 17];
     const SHARP_DN = this.state.clef === 'G' ? [38, 35, 39, 36, 33, 37, 34] : [24, 21, 25, 22, 19, 23, 20];
@@ -596,18 +604,26 @@ class BarParser {
       }
       return k;
     };
-    let ksUsed = [];
-    const nat = ksCands.filter((a) => a.c === 'n');
-    const restCands = ksCands.filter((a) => a.c !== 'n');
-    // naturals cancelling the old key come first, then the new key's flats or sharps
-    const flatsSeq = restCands.filter((a) => a.c === 'b');
-    const sharpsSeq = restCands.filter((a) => a.c === '#');
-    const nf = flatsSeq.length && flatsSeq[0] === restCands[0] ? runLen(flatsSeq, FLAT_DN) : 0;
-    const ns = sharpsSeq.length && sharpsSeq[0] === restCands[0] ? runLen(sharpsSeq, SHARP_DN) : 0;
-    let newKey = null;
-    if (nf) { newKey = -nf; ksUsed = flatsSeq.slice(0, nf); }
-    else if (ns) { newKey = ns; ksUsed = sharpsSeq.slice(0, ns); }
-    // (vecread.py has a no-op check here for a cluster of naturals at the bar start)
+    const readKey = (cands) => {
+      // signed key from accidentals in key-signature order (null if they don't start one) + those used
+      const rest = cands.filter((a) => a.c !== 'n');
+      if (!rest.length) return [null, []];
+      const seq = rest.filter((a) => a.c === rest[0].c);
+      if (rest[0].c === 'b') { const k = runLen(seq, FLAT_DN); return [k ? -k : null, seq.slice(0, k)]; }
+      if (rest[0].c === '#') { const k = runLen(seq, SHARP_DN); return [k ? k : null, seq.slice(0, k)]; }
+      return [null, []];
+    };
+    const [kAll, usedAll] = readKey(beforeFirst);    // every accidental before the first note
+    const [kFree, usedFree] = readKey(ksCands);      // only those that don't belong to a note
+    const natFree = ksCands.filter((a) => a.c === 'n');
+    let newKey = null, ksUsed = [];
+    if (this.bar.sys_start && kAll !== null && kAll === this.state.key) {
+      newKey = kAll; ksUsed = usedAll;               // the usual repeat of the key at the start of each line
+    } else if (kFree !== null) {
+      newKey = kFree; ksUsed = usedFree;             // a real key change
+    } else if (natFree.length || this.bar.sys_start) {
+      newKey = 0;                                    // naturals cancelling the key, or a line with no key = C
+    }
     // ---- each notehead takes the nearest remaining accidental just left of it on the same line
     const attached = new Map(), taken = new Set(ksUsed);
     for (const h of heads) {
@@ -620,12 +636,7 @@ class BarParser {
       if (best) { attached.set(h, best[1]); taken.add(best[1]); }
     }
     const firstEventX = firstHeadX;
-    const leftoverNat = nat.filter((a) => !taken.has(a));
     let keyChanged = false;
-    if (newKey === null && (leftoverNat.length || this.bar.sys_start)) {
-      // only naturals (cancelling to C), or a new line that shows no key signature at all = C major
-      newKey = (leftoverNat.length || !ksUsed.length) ? 0 : newKey;
-    }
     if (newKey !== null && newKey !== this.state.key) { this.state.key = newKey; keyChanged = true; }
     // ---- time signature: digits inside the staff, before the first note
     let timeChanged = false;
@@ -888,12 +899,13 @@ function linkTies(parsedStaff) {
   flat.forEach(([bar, e], i) => {
     if (e.kind !== 'note') return;
     const sp = bar.staff.sp;
-    const xs = e.notes.map((n) => n.x);
+    // measure from the whole printed chord (the lower line may keep only one of its notes)
+    const xs = e.heads && e.heads.length ? e.heads.map((h) => h.x) : e.notes.map((n) => n.x);
     const left = Math.min(...xs), right = Math.max(...xs) + 1.33 * sp;
     const nxt = flat.slice(i + 1).find((f) => f[1].kind === 'note' || f[1].measure);
     if (!nxt || nxt[1].kind !== 'note') return;
     const [nb, ne] = nxt;
-    const nextLeft = Math.min(...ne.notes.map((m) => m.x));
+    const nextLeft = Math.min(...(ne.heads && ne.heads.length ? ne.heads.map((h) => h.x) : ne.notes.map((m) => m.x)));
     for (const c of bar.curves) {
       const [x0, y0, x1, y1] = c;
       if (!(left - 1 <= x0 && x0 <= right + 5 && x1 - x0 > 3)) continue;

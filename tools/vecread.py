@@ -272,7 +272,16 @@ class BarParser:
         # ---- key signature: accidentals right after the clef / barline, in the standard order
         # (flats B E A D G C F, sharps F C G D A E B), evenly spaced. Anything else is a note's own accidental.
         first_head_x = min([h["x"] for h in heads] + [r["x"] for r in rests] + [self.bar["x1"]])
-        ks_cands = sorted([a for a in accs if a["x"] < first_head_x], key=lambda a: a["x"])
+        # an accidental belongs to a note when it is that notehead's nearest accidental on the same line
+        nearest_acc = set()
+        for h in heads:
+            near = [a for a in accs if abs(h["y"] - a["y"]) < 0.6 and 1.0 < h["x"] - a["x"] < 14]
+            if near:
+                nearest_acc.add(id(min(near, key=lambda a: h["x"] - a["x"])))
+        def own_note(a):
+            return id(a) in nearest_acc
+        before_first = sorted([a for a in accs if a["x"] < first_head_x], key=lambda a: a["x"])
+        ks_cands = [a for a in before_first if not own_note(a)]
         bottom = 30 if self.state["clef"] == "G" else 18
         FLAT_DN = [34, 37, 33, 36, 32, 35, 31] if self.state["clef"] == "G" else [20, 23, 19, 22, 18, 21, 17]
         SHARP_DN = [38, 35, 39, 36, 33, 37, 34] if self.state["clef"] == "G" else [24, 21, 25, 22, 19, 23, 20]
@@ -286,23 +295,29 @@ class BarParser:
                 else:
                     break
             return k
-        ks_used = []
-        nat = [a for a in ks_cands if a["c"] == "n"]
-        rest_cands = [a for a in ks_cands if a["c"] != "n"]
-        # naturals cancelling the old key come first, then the new key's flats or sharps
-        flats_seq = [a for a in rest_cands if a["c"] == "b"]
-        sharps_seq = [a for a in rest_cands if a["c"] == "#"]
-        nf = run_len(flats_seq, FLAT_DN) if flats_seq and flats_seq[0] is rest_cands[0] else 0
-        ns = run_len(sharps_seq, SHARP_DN) if sharps_seq and sharps_seq[0] is rest_cands[0] else 0
-        new_key = None
-        if nf:
-            new_key, ks_used = -nf, flats_seq[:nf]
-        elif ns:
-            new_key, ks_used = ns, sharps_seq[:ns]
-        if nat and (new_key is not None or len(nat) >= 1) and all(
-                abs(n["x"] - nat[0]["x"]) < 2.2 * sp * 7 for n in nat):
-            # a cluster of naturals at the bar start cancels the key (unless they belong to notes, checked below)
-            pass
+        def read_key(cands):
+            """Signed key from accidentals in key-signature order (None if they don't start one) + those used."""
+            rest = [a for a in cands if a["c"] != "n"]
+            if not rest:
+                return None, []
+            seq = [a for a in rest if a["c"] == rest[0]["c"]]
+            if rest[0]["c"] == "b":
+                k = run_len(seq, FLAT_DN)
+                return (-k if k else None), seq[:k]
+            if rest[0]["c"] == "#":
+                k = run_len(seq, SHARP_DN)
+                return (k if k else None), seq[:k]
+            return None, []
+        k_all, used_all = read_key(before_first)      # every accidental before the first note
+        k_free, used_free = read_key(ks_cands)        # only those that don't belong to a note
+        nat_free = [a for a in ks_cands if a["c"] == "n"]
+        new_key, ks_used = None, []
+        if self.bar.get("sys_start") and k_all is not None and k_all == self.state["key"]:
+            new_key, ks_used = k_all, used_all        # the usual repeat of the key at the start of each line
+        elif k_free is not None:
+            new_key, ks_used = k_free, used_free      # a real key change
+        elif nat_free or self.bar.get("sys_start"):
+            new_key = 0                               # naturals cancelling the key, or a line with no key = C
         # ---- each notehead takes the nearest remaining accidental just left of it on the same line
         attached, taken = {}, set(id(a) for a in ks_used)
         for h in heads:
@@ -317,11 +332,7 @@ class BarParser:
                 attached[id(h)] = best[1]
                 taken.add(id(best[1]))
         first_event_x = first_head_x
-        leftover_nat = [a for a in nat if id(a) not in taken]
         key_changed = False
-        if new_key is None and (leftover_nat or self.bar.get("sys_start")):
-            # only naturals (cancelling to C), or a new line that shows no key signature at all = C major
-            new_key = 0 if (leftover_nat or not ks_used) else new_key
         if new_key is not None and new_key != self.state["key"]:
             self.state["key"] = new_key
             key_changed = True
@@ -595,13 +606,14 @@ def link_ties(parsed_staff):
         if e["kind"] != "note":
             continue
         sp = bar["staff"]["sp"]
-        xs = [n["x"] for n in e["notes"]]
+        # measure from the whole printed chord (the lower line may keep only one of its notes)
+        xs = [h["x"] for h in e.get("heads", [])] or [n["x"] for n in e["notes"]]
         left, right = min(xs), max(xs) + 1.33 * sp
         nxt = next((f for f in flat[i + 1:] if f[1]["kind"] == "note" or f[1].get("measure")), None)
         if not nxt or nxt[1]["kind"] != "note":
             continue
         nb, ne = nxt
-        next_left = min(m["x"] for m in ne["notes"])
+        next_left = min([h["x"] for h in ne.get("heads", [])] or [m["x"] for m in ne["notes"]])
         for c in bar["curves"]:
             x0, y0, x1, y1 = c
             if not (left - 1 <= x0 <= right + 5 and x1 - x0 > 3):

@@ -39,11 +39,13 @@ export async function unlock(code, { quiet = false } = {}) {
     const buf = await (await fetch(`packs/${p.file}`, { cache: 'no-cache' })).arrayBuffer();
     const data = await decrypt(buf, code);
     out.packs.push(data.title);
-    for (const part of data.parts) {
+    const now = Date.now();
+    for (const [i, part] of data.parts.entries()) {
       const id = `pack:${data.pack}:${part.slug}`;
       const old = await lib.getScore(id);
       if (!old) {
-        await lib.putScore({ id, title: part.title, part: part.part, xml: part.xml, concert: false, created: Date.now(),
+        // newest first in the library, so give the first part the latest time: they list in score order
+        await lib.putScore({ id, title: part.title, part: part.part, xml: part.xml, concert: false, created: now - i,
           bpm: part.bpm || undefined, pack: data.pack, packVersion: data.version });
         out.added++;
       } else if ((old.packVersion || 0) < data.version && !old.userEdited) {
