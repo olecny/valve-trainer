@@ -809,6 +809,11 @@ function tick() {
       onset(run.segEvents[run.onsetIdx++]);
     }
   }
+  if (run.held && run.held === run.current && !run.released
+      && performance.now() > evPerf(run.held) + S.offset + Math.max(windowFor(run.held), 200)) {
+    const ev = run.held; run.held = null;
+    if (S.mysound) live.articulate(soundMidi(soundingWritten(ev.midi, comboOf(valves))), 0);
+  }
   if (run.current && !run.released && songNow() > run.current.t + run.current.durQ * run.secPerQ * 0.94) {
     live.release();
     run.released = true;
@@ -838,7 +843,16 @@ function tick() {
 function onset(ev) {
   run.current = ev;
   run.released = false;
-  if (S.mysound && run.mode !== 'listen') live.articulate(soundMidi(soundingWritten(ev.midi, comboOf(valves))), perfToCtx(evPerf(ev)));
+  if (S.mysound && run.mode !== 'listen') {
+    const combo = comboOf(valves);
+    if (!ev.fing || accepts(ev, combo)) { run.held = null; live.articulate(soundMidi(soundingWritten(ev.midi, combo)), perfToCtx(evPerf(ev))); }
+    else {
+      // fingers not there yet: stay silent and start the note the moment they are,
+      // so a late finger never sounds as a wrong note that then jumps
+      run.held = ev;
+      live.release(perfToCtx(evPerf(ev)));
+    }
+  }
   const i = ev.si;
   showTarget(run.segEvents[i + 1] && run.mode !== 'listen' ? run.segEvents[i + 1] : ev);
   if (run.mode === 'listen') showTarget(ev);
@@ -1015,8 +1029,9 @@ function onValveChange() {
     else if (ev && run.pauseStart != null && combo !== '0') setFeedback(`${ev.name} isn't ${prettyCombo(combo)}${S.showTarget ? `: try ${prettyCombo(ev.fing.primary)}` : ''}`, 'bad');
   }
   if (S.mysound && run.current && !run.released && run.mode !== 'listen') {
-    const early = performance.now() - evPerf(run.current) < 180;
-    live.slur(soundMidi(soundingWritten(run.current.midi, combo)), early);
+    if (run.held === run.current) {
+      if (accepts(run.current, combo)) { run.held = null; live.articulate(soundMidi(soundingWritten(run.current.midi, combo)), 0); }
+    } else live.slur(soundMidi(soundingWritten(run.current.midi, combo)));
   }
 }
 

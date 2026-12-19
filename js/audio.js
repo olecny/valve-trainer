@@ -104,17 +104,14 @@ export class LiveVoice {
   }
   /** valve change in the middle of a note: jump straight to the new pitch.
    *  A short settle time swallows fingers that don't land at exactly the same
-   *  moment (1+3 pressed a few ms apart), so you never hear the in-between note.
-   *  reattack=true (just after the note started) re-tongues instead, so a late
-   *  finger sounds like a clean late note rather than a scoop. */
-  slur(midi, reattack = false) {
+   *  moment (1+3 pressed a few ms apart), so you never hear the in-between note. */
+  slur(midi) {
     if (!this.v) return;
     clearTimeout(this.pending);
     this.pending = setTimeout(() => {
       if (!this.v || midi === this.midi) return;
       this.midi = midi;
       const t = audio().currentTime;
-      if (reattack) { attack(this.v, t, midi); return; }
       this.v.osc.frequency.cancelScheduledValues(t);
       this.v.osc.frequency.setValueAtTime(mtof(midi), t);
     }, 25);
