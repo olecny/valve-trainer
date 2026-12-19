@@ -11,14 +11,17 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 // ======================= settings =======================
 const DEFAULTS = {
   keys: { 1: 'KeyJ', 2: 'KeyK', 3: 'KeyL' },
-  timing: 'normal', countIn: 1, alt: true, showTarget: true,
+  timing: 'normal', countIn: 1, alt: 'all', showTarget: true,
   pitch: 'written', vol: 0.8, offset: 0,
   metro: true, guide: false, mysound: true, labels: false,
   zoom: 1, mode: 'play',
 };
 let S = loadSettings();
 function loadSettings() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('tt-settings') || '{}') }; } catch { return { ...DEFAULTS }; }
+  let s;
+  try { s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('tt-settings') || '{}') }; } catch { s = { ...DEFAULTS }; }
+  if (typeof s.alt === 'boolean') s.alt = s.alt ? 'all' : 'none'; // older yes/no setting
+  return s;
 }
 function saveSettings() { try { localStorage.setItem('tt-settings', JSON.stringify(S)); } catch {} }
 const WINDOW_MS = { strict: 70, normal: 120, lenient: 200 };
@@ -70,7 +73,11 @@ function noteName(p) {
   const acc = { 1: '♯', '-1': '♭', 2: '𝄪', '-2': '𝄫' }[alter] || '';
   return `${FUND[fund] ?? '?'}${acc}${oct}`;
 }
-const accepts = (ev, combo) => !!ev.fing && (S.alt ? ev.fing.accepted.has(combo) : combo === ev.fing.primary);
+const A5 = 81; // written A above the staff
+const accepts = (ev, combo) => !!ev.fing && (
+  combo === ev.fing.primary
+  || (S.alt === 'all' && ev.fing.accepted.has(combo))
+  || (S.alt === 'a3' && ev.midi === A5 && combo === '3'));
 
 // ======================= library screen =======================
 async function showLibrary() {
@@ -922,6 +929,17 @@ function lateFor(ev) {
   return Math.max(W, Math.min(gap * 0.8, 700));
 }
 
+/** True when a rest comes right before this note (or its graces): then the
+ *  valves may be set early, ready for the entry, without counting as early. */
+function afterBreak(ev) {
+  let i = ev.si;
+  while (i > 0 && run.segEvents[i - 1].grace) i--;
+  const prev = run.segEvents[i - 1];
+  if (!prev) return true;
+  const first = run.segEvents[i];
+  return first.t - (prev.t + prev.durQ * run.secPerQ) > 0.03;
+}
+
 function judge(ev, center = evPerf(ev) + S.offset, W = windowFor(ev), prevCenter, L = lateFor(ev)) {
   if (!ev.fing || ev.suspect) return; // out of range, or in a bar that needs checking
   const lo = center - W, hi = center + L;
@@ -935,11 +953,11 @@ function judge(ev, center = evPerf(ev) + S.offset, W = windowFor(ev), prevCenter
   if (hit) {
     if (hit.p >= lo) {
       const d = hit.p - center;
-      verdict = Math.abs(d) <= W * 0.5 ? 'ok' : d < 0 ? 'early' : 'late';
+      verdict = Math.abs(d) <= W * 0.5 ? 'ok' : d < 0 ? (afterBreak(ev) ? 'ok' : 'early') : 'late';
     } else {
       const prev = run.segEvents[ev.si - 1];
       const pc = prevCenter ?? (prev ? evPerf(prev) + S.offset : null);
-      verdict = prev && hit.p > pc && !accepts(prev, hit.c) ? 'early' : 'ok';
+      verdict = prev && hit.p > pc && !accepts(prev, hit.c) && !afterBreak(ev) ? 'early' : 'ok';
     }
   }
   const pressed = states.length ? states[states.length - 1].c : comboOf(valves);
@@ -1209,7 +1227,7 @@ function wire() {
     if (run) stop(false);
     $('#s-timing').value = S.timing;
     $('#s-countin').value = String(S.countIn);
-    $('#s-alt').checked = S.alt;
+    $('#s-alt').value = S.alt;
     $('#s-showtarget').checked = S.showTarget;
     $('#s-pitch').value = S.pitch;
     $('#s-vol').value = S.vol;
@@ -1224,7 +1242,7 @@ function wire() {
     rebinding = null;
     S.timing = $('#s-timing').value;
     S.countIn = +$('#s-countin').value;
-    S.alt = $('#s-alt').checked;
+    S.alt = $('#s-alt').value;
     S.showTarget = $('#s-showtarget').checked;
     S.pitch = $('#s-pitch').value;
     S.vol = +$('#s-vol').value;
