@@ -21,7 +21,7 @@ Practise cornet / trumpet **fingerings** along with your own sheet music: the no
 - Alternate fingerings (3 for 1-2, 1-3 for D/G…) count as right. Settings (⚙) can turn that off, change keys, timing window, count-in, sound and audio delay (Bluetooth headphones: about 150–250 ms).
 
 ### Your own music
-*Add your own music* takes MuseScore (.mscz), MusicXML (.musicxml/.mxl) and **PDFs made by notation software** (Sibelius, Finale, Dorico, MuseScore), which are read exactly. Scanned PDFs and photos can't be read online.
+*Add your own music* takes MuseScore (.mscz), MusicXML (.musicxml/.mxl) and **PDFs exported from notation software**. PDFs from Sibelius (like most publisher parts, e.g. BVT) are read exactly; Finale PDFs should work too. PDFs from MuseScore 4 or Dorico, scans and photos can't be read yet: for MuseScore, upload the .mscz file instead.
 
 If a bar looks wrong, **✎ Edit notes** lets you fix it (bars that don't add up are marked with a red dashed box).
 
@@ -43,7 +43,7 @@ Static site (GitHub Pages) + an optional local server for the Mac.
 | Offline | `sw.js`, `manifest.webmanifest`, `icons/` |
 | Mac only | `server.py` + `start.command` (localhost:8650; PDF reading in Python + Audiveris fallback for scans), `tools/vecread.py` (reference PDF reader, PyMuPDF in `tools/venv`) |
 
-**PDF reading.** PDFs from notation software contain every notehead, rest, accidental and dot as a font glyph (Sibelius *Opus*, Finale *Maestro*-style fonts) and staff lines, barlines, stems and beams as vector lines. `vecread.py` / `vecread.js` rebuild the music from that geometry: staves/systems, bars, key and time signatures (incl. changes and courtesy signatures), pitches with accidentals carried through bars and ties, note values from noteheads + stems + beams + flags + dots, tuplets, ties vs slurs, multi-bar rests, two voices on one staff, divisi (upper/lower line), several parts in one PDF, and the tempo mark. `tools/parity_test.mjs` / `test/parity.html` check that the JS and Python readers give identical MusicXML.
+**PDF reading.** PDFs from notation software contain every notehead, rest, accidental and dot as a font glyph (Sibelius *Opus*, Finale *Maestro*-style fonts) and staff lines, barlines, stems and beams as vector lines. `vecread.py` / `vecread.js` rebuild the music from that geometry (tested on Sibelius/Opus PDFs; SMuFL fonts such as Bravura/Leland used by MuseScore 4 and Dorico are not mapped yet): staves/systems, bars, key and time signatures (incl. changes and courtesy signatures), pitches with accidentals carried through bars and ties, note values from noteheads + stems + beams + flags + dots, tuplets, ties vs slurs, multi-bar rests, two voices on one staff, divisi (upper/lower line), several parts in one PDF, and the tempo mark. `tools/parity_test.mjs` / `test/parity.html` check that the JS and Python readers give identical MusicXML.
 
 **Band packs.** `tools/venv/bin/python tools/make_pack.py --pack NAME --title "Title" --version N --bpm 160 --code-file band-code.txt --out packs part1.musicxml …` encrypts every part (AES-256-GCM, key = PBKDF2-SHA256(code, 310 000 rounds)). Bump `--version` to push updates; players' tempo/passage history is kept, and parts a player edited themselves are not overwritten. The band code lives only in `band-code.txt` (git-ignored). The encryption keeps the publisher's parts away from casual visitors; anyone with the code can read them, so share it only inside the band.
 

@@ -213,7 +213,7 @@ async function readPdfInBrowser(file) {
     return { xml: r.xml, reader: 'vector', summary: r };
   } catch (e) {
     unbusy();
-    if (e.code === 'NO_MUSIC') throw new Error('This PDF is a scan or a photo, which the online version can\'t read. PDFs exported from Sibelius, Finale, Dorico or MuseScore work, and so do MuseScore and MusicXML files.');
+    if (e.code === 'NO_MUSIC') throw new Error('This PDF can\'t be read: it is a scan or photo, or made with a program the reader doesn\'t know yet (MuseScore 4, Dorico). PDFs from Sibelius work; for MuseScore, upload the .mscz file instead.');
     throw new Error('Could not read this PDF: ' + (e.message || e));
   }
 }

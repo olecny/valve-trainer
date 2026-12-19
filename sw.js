@@ -1,6 +1,6 @@
 // Offline support: the app itself is cached (updated in the background), band packs and
 // the pack list are always fetched fresh when online.
-const CACHE = 'valve-trainer-v3';
+const CACHE = 'valve-trainer-v4';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/app.js', 'js/audio.js', 'js/band.js', 'js/editor.js', 'js/fingering.js', 'js/importer.js', 'js/library.js', 'js/vecread.js',
