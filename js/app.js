@@ -505,8 +505,18 @@ function buildTimeline(xmlText) {
     const q = it.currentTimeStamp.RealValue * 4;
     const m = it.CurrentMeasureIndex;
     const step = { q, m, si: linear.length, note: null };
-    const ves = (it.CurrentVoiceEntries || []).filter((v) => !v.IsGrace && !v.Notes.every((n) => n.IsCueNote))
+    const all = (it.CurrentVoiceEntries || []).filter((v) => !v.Notes.every((n) => n.IsCueNote));
+    const ves = all.filter((v) => !v.IsGrace)
       .sort((a, b) => (a.ParentVoice?.VoiceId ?? 0) - (b.ParentVoice?.VoiceId ?? 0));
+    // grace notes (small notes before the beat), first voice only, in written order
+    const v0 = ves[0]?.ParentVoice?.VoiceId;
+    const graces = all.filter((v) => v.IsGrace && (v0 == null || v.ParentVoice?.VoiceId === v0)).map((v) => {
+      const ns = v.Notes.filter((n) => n.Pitch && !n.isRest());
+      if (!ns.length) return null;
+      const top = ns.reduce((a, b) => (b.Pitch.getHalfTone() > a.Pitch.getHalfTone() ? b : a));
+      const midi = top.Pitch.getHalfTone() + 12;
+      return { midi, durQ: 0, note: top, fing: fingeringsFor(midi), name: noteName(top.Pitch) };
+    }).filter(Boolean);
     for (const ve of ves) {
       const ns = ve.Notes.filter((n) => n.Pitch && !n.isRest());
       if (!ns.length) continue;
@@ -516,7 +526,7 @@ function buildTimeline(xmlText) {
       const midi = top.Pitch.getHalfTone() + 12;
       let durQ = top.Length.RealValue * 4;
       if (tie && tie.Notes?.length) durQ = tie.Notes.reduce((s, n) => s + n.Length.RealValue * 4, 0);
-      step.note = { midi, durQ, note: top, fing: fingeringsFor(midi), name: noteName(top.Pitch) };
+      step.note = { midi, durQ, note: top, fing: fingeringsFor(midi), name: noteName(top.Pitch), graces };
       break;
     }
     linear.push(step);
@@ -534,6 +544,8 @@ function buildTimeline(xmlText) {
     for (const s of byBar[m]) {
       const step = { q: s.q, m, si: s.si, pq: barPq + (s.q - startQ), ev: null };
       if (s.note) {
+        const gs = s.note.graces || [];
+        gs.forEach((g, k) => events.push({ ...g, m, pq: step.pq, step: steps.length, i: events.length, suspect: badBars.has(m), grace: gs.length - k }));
         step.ev = { ...s.note, m, pq: step.pq, step: steps.length, i: events.length, suspect: badBars.has(m) };
         events.push(step.ev);
       }
@@ -560,7 +572,7 @@ function addLabels() {
   $$('.fing-label').forEach((x) => x.remove());
   const done = new Set();
   for (const ev of events) {
-    if (!ev.fing || done.has(ev.note)) continue;
+    if (!ev.fing || ev.grace || done.has(ev.note)) continue;
     done.add(ev.note);
     const gn = osmd.EngravingRules.GNote(ev.note);
     const el = gnoteEl(ev.note);
@@ -694,6 +706,17 @@ function start(opts = {}) {
 
   const segEvents = events.filter((e) => e.step >= a && e.step <= b);
   segEvents.forEach((e, i) => { e.t = t(e.pq); e.waited = false; e.si = i; });
+  for (let i = 0; i < segEvents.length; i++) {
+    const e = segEvents[i];
+    if (!e.grace) continue;
+    const main = segEvents.slice(i).find((x) => !x.grace);
+    let p = i - 1; while (p >= 0 && segEvents[p].grace) p--;
+    const room = main ? (p >= 0 ? main.t - segEvents[p].t : 0.6) : 0;
+    const n = e.grace + (i - p - 1); // graces in this group
+    const g = Math.min(0.075, (room * 0.5) / Math.max(1, n));
+    e.t = (main ? main.t : e.t) - e.grace * g;
+    e.durQ = g / secPerQ;
+  }
   const segSteps = [];
   for (let i = a; i <= b; i++) { steps[i].t = t(steps[i].pq); segSteps.push(i); }
 
@@ -875,7 +898,10 @@ function resolveWait(ev, firstTry) {
 function windowFor(ev) {
   let w = WINDOW_MS[S.timing] || 120;
   const i = ev.si;
-  const prev = run.segEvents[i - 1], next = run.segEvents[i + 1];
+  if (ev.grace) return Math.max(w, 120);
+  let p = i - 1; while (p >= 0 && run.segEvents[p].grace) p--;
+  let q = i + 1; while (q < run.segEvents.length && run.segEvents[q].grace) q++;
+  const prev = run.segEvents[p], next = run.segEvents[q];
   if (prev) w = Math.min(w, (ev.t - prev.t) * 1000 * 0.45);
   if (next) w = Math.min(w, (next.t - ev.t) * 1000 * 0.45);
   return Math.max(w, 35);
@@ -886,7 +912,12 @@ function windowFor(ev) {
  *  blamed on the note after it. */
 function lateFor(ev) {
   const W = windowFor(ev);
-  const next = run.segEvents[ev.si + 1];
+  if (ev.grace) {
+    // a grace counts if its fingering shows up any time up to its main note
+    const main = run.segEvents.slice(ev.si).find((x) => !x.grace);
+    return main ? Math.max(30, (main.t - ev.t) * 1000 + windowFor(main) * 0.5) : W;
+  }
+  const next = run.segEvents[ev.si + 1]; // may be the next note's grace
   const gap = next ? (next.t - ev.t) * 1000 : ev.durQ * run.secPerQ * 1000;
   return Math.max(W, Math.min(gap * 0.8, 700));
 }
