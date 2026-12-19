@@ -1015,7 +1015,8 @@ function onValveChange() {
     else if (ev && run.pauseStart != null && combo !== '0') setFeedback(`${ev.name} isn't ${prettyCombo(combo)}${S.showTarget ? `: try ${prettyCombo(ev.fing.primary)}` : ''}`, 'bad');
   }
   if (S.mysound && run.current && !run.released && run.mode !== 'listen') {
-    live.slur(soundMidi(soundingWritten(run.current.midi, combo)));
+    const early = performance.now() - evPerf(run.current) < 180;
+    live.slur(soundMidi(soundingWritten(run.current.midi, combo)), early);
   }
 }
 

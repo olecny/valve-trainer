@@ -50,6 +50,7 @@ function brassVoice(t, vol) {
 
 function attack(v, t, midi) {
   const f = mtof(midi);
+  v.osc.frequency.cancelScheduledValues(t);
   v.osc.frequency.setValueAtTime(f, t);
   v.filt.frequency.cancelScheduledValues(t);
   v.filt.frequency.setValueAtTime(f * 1.5, t);
@@ -97,16 +98,26 @@ export class LiveVoice {
   /** new note: tongued attack */
   articulate(midi, t) {
     if (!this.v) return;
+    clearTimeout(this.pending);
     this.midi = midi;
     attack(this.v, Math.max(t, audio().currentTime), midi);
   }
-  /** valve change in the middle of a note: slur to the new pitch */
-  slur(midi) {
-    if (!this.v || midi === this.midi) return;
-    this.midi = midi;
-    const t = audio().currentTime;
-    this.v.osc.frequency.cancelScheduledValues(t);
-    this.v.osc.frequency.setTargetAtTime(mtof(midi), t, 0.012);
+  /** valve change in the middle of a note: jump straight to the new pitch.
+   *  A short settle time swallows fingers that don't land at exactly the same
+   *  moment (1+3 pressed a few ms apart), so you never hear the in-between note.
+   *  reattack=true (just after the note started) re-tongues instead, so a late
+   *  finger sounds like a clean late note rather than a scoop. */
+  slur(midi, reattack = false) {
+    if (!this.v) return;
+    clearTimeout(this.pending);
+    this.pending = setTimeout(() => {
+      if (!this.v || midi === this.midi) return;
+      this.midi = midi;
+      const t = audio().currentTime;
+      if (reattack) { attack(this.v, t, midi); return; }
+      this.v.osc.frequency.cancelScheduledValues(t);
+      this.v.osc.frequency.setValueAtTime(mtof(midi), t);
+    }, 25);
   }
   release(t) {
     if (!this.v) return;
